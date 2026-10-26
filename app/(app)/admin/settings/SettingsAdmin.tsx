@@ -20,6 +20,7 @@ interface UsageRow {
 
 const TASK_LABELS: Record<string, string> = {
   classify_report: "Format report",
+  analyze_report: "Read report details",
   connection_test: "Connection test",
 };
 

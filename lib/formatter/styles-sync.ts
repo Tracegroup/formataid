@@ -52,8 +52,12 @@ export function syncStyles(report: Document, tpl: Document, tplLists: TemplateLi
     }
   }
 
-  const caption = parseXml(CAPTION_STYLE_XML).documentElement!;
   if (!reportStyles.has("Caption")) added.push("Caption");
-  putStyle(report, reportStyles, caption);
+  putStyle(report, reportStyles, parseXml(CAPTION_STYLE_XML).documentElement!);
   return added;
+}
+
+/** Adds the caption style (which the template lacks) to a document already using the template's styles. */
+export function addCaptionStyle(styles: Document): void {
+  putStyle(styles, stylesById(styles), parseXml(CAPTION_STYLE_XML).documentElement!);
 }

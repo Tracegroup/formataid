@@ -13,6 +13,8 @@ const KIND_LABELS: Record<ChangeKind, string> = {
   table: "Table",
   photo: "Photos",
   empty: "Empty line",
+  cover: "Cover",
+  replaced: "Replaced",
 };
 
 const KIND_STYLES: Record<ChangeKind, string> = {
@@ -24,10 +26,14 @@ const KIND_STYLES: Record<ChangeKind, string> = {
   table: "bg-emerald-50 text-emerald-800",
   photo: "bg-emerald-50 text-emerald-800",
   empty: "bg-amber-50 text-amber-800",
+  cover: "bg-[#1B3566]/10 text-[#1B3566]",
+  replaced: "bg-orange-50 text-orange-800",
 };
 
 const FILTERS: { label: string; kinds: ChangeKind[] | null }[] = [
   { label: "All", kinds: null },
+  { label: "Cover & sign-off", kinds: ["cover"] },
+  { label: "Replaced", kinds: ["replaced"] },
   { label: "Headings", kinds: ["heading"] },
   { label: "Text", kinds: ["body", "caption"] },
   { label: "Lists", kinds: ["bullet", "numbered"] },

@@ -3,12 +3,13 @@ import { NextResponse } from "next/server";
 import { handle, readJson } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { HttpError, isAdmin, requireUser } from "@/lib/auth";
-import { ContentChangedError, FormatInputError, formatReport } from "@/lib/formatter";
+import { ContentChangedError, FormatInputError, processReport } from "@/lib/formatter";
 import { claudeClassifier } from "@/lib/formatter/classify";
+import { claudeAnalyzer } from "@/lib/formatter/details-ai";
 import { jobsCollection, toJobView, type JobDoc } from "@/lib/jobs";
 import { DOCX_TYPE, KEY_PREFIX, MAX_UPLOAD_BYTES, getObjectBuffer, getObjectSize, putObject } from "@/lib/s3";
 
-// Claude classification of a long report plus S3 transfers can take a minute or two.
+// Claude classification and detail extraction of a long report plus S3 transfers can take a minute or two.
 export const maxDuration = 300;
 
 /** Formats a report already uploaded to S3 and records the job. */
@@ -37,9 +38,8 @@ export const POST = handle(async (req: Request) => {
   const jobs = await jobsCollection();
 
   try {
-    const result = await formatReport(await getObjectBuffer(key), {
-      classify: claudeClassifier({ userId: user.id, email: user.email, jobId: _id.toHexString() }),
-    });
+    const who = { userId: user.id, email: user.email, jobId: _id.toHexString() };
+    const result = await processReport(await getObjectBuffer(key), { classify: claudeClassifier(who), analyze: claudeAnalyzer(who) });
     const outputKey = key.replace(/original\.docx$/, "formatted.docx");
     await putObject(outputKey, result.buffer, DOCX_TYPE);
     const job: JobDoc = {
@@ -55,7 +55,7 @@ export const POST = handle(async (req: Request) => {
       durationMs: Date.now() - started,
     };
     await jobs.insertOne(job);
-    await logAudit(user.email, "report_formatted", { jobId: _id.toHexString(), filename: name, classifiedBy: result.classifiedBy });
+    await logAudit(user.email, "report_formatted", { jobId: _id.toHexString(), filename: name, classifiedBy: result.classifiedBy, mode: result.mode });
     return NextResponse.json({ job: toJobView(job) });
   } catch (err) {
     console.error("Formatting failed:", err);

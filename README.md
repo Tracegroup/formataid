@@ -1,11 +1,18 @@
 # TCG Format Assist
 
-Upload a drafted report (.docx started from the TCG report template) and download it formatted to TCG report standards: heading, text and list styles, table shading and indents, and removal of manual overrides and stray empty lines. The wording is never changed.
+Upload a drafted report (.docx in any layout) and download it formatted to TCG report standards: TCG cover, contents, letterhead and sign-off, heading, text and list styles, table shading and indents, and removal of manual overrides and stray empty lines. The wording is never changed.
 
 ## How it works
 
 1. The browser uploads the file straight to S3 using a presigned URL. Vercel can't accept request bodies over 4.5 MB.
-2. `POST /api/jobs` runs `lib/formatter`:
+2. `POST /api/jobs` runs `lib/formatter` (`processReport`). Drafts started from the TCG template (TCG cover table and `Text` styles) are **restyled in place**; anything else is **rebuilt into the template**.
+
+   Rebuild (`rebuild.ts`):
+   - **Document map and details** (`details.ts`, `details-ai.ts`): Claude finds where the body, sign-off, Limitations and appendices start, and reads the cover details (title, project reference, date, building, address, corporation, prepared/reviewed by). Every value must appear word-for-word in the report or it is dropped with a warning; block positions are checked against rules, which are also the fallback when Claude fails.
+   - **Assembly** (`template-fill.ts`, `merge.ts`, `parts.ts`): the output starts as a copy of the template. Its sample content is removed, the cover and sign-off are filled in, and the report's body, Limitations and appendices are moved in with their images, footnotes, comments, lists and styles. The original cover, contents, sign-off and headers/footers are dropped and listed as "Replaced" in the change log. The contents page is rebuilt from the headings; each appendix gets its own `A<n>-` page numbering. Signature images are never copied.
+   - The body is then classified, styled and verified as below (the moved blocks' text must be identical).
+
+   Restyle in place:
    - **Regions** (`extract.ts`): the cover, table of contents, signature block and appendices are left untouched. Only the report body and Limitations are formatted.
    - **Classification** (`classify.ts`): Claude labels each paragraph (H1–H5, body, bullet, numbered, caption, closing) and each table (data, photo, keep). If Claude fails, rule-based `roles.ts` is used instead and the job shows a warning.
    - **Styles** (`numbering.ts`, `styles-sync.ts`): the template's style definitions and heading/bullet lists are copied into the document from `templates/tcg-report-template.docx`.
@@ -41,7 +48,7 @@ npm run dev
 
 Other commands:
 - `npm test`: engine unit tests.
-- `npm run format -- "samples/Report.docx" [--claude]`: format a file from the command line. It writes `<name> - Formatted.docx` next to the input.
+- `npm run format -- "samples/Report.docx" [--claude] [--rebuild|--in-place]`: format a file from the command line. It writes `<name> - Formatted.docx` next to the input.
 
 ## Deploying to Vercel
 

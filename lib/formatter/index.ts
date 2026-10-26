@@ -1,18 +1,22 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { applyClassification, type ChangeEntry, type FormatSummary } from "./apply";
+import { applyClassification, summaryWarnings, type ChangeEntry, type FormatSummary } from "./apply";
 import { DocxPackage, FormatInputError } from "./docx-io";
 import { StyleView, extractItems, type Item } from "./extract";
 import { NumberingView, installTemplateLists, templateLists } from "./numbering";
 import { heuristicClassification, type Classification } from "./roles";
+import type { Analyzer } from "./details";
+import { rebuildReport } from "./rebuild";
 import { syncStyles } from "./styles-sync";
+import { requestFieldUpdate } from "./template-fill";
 import { assertSameContent, fingerprint } from "./verify";
-import { child, elementChildren, isW, makeEl, type Document } from "./xml";
+import { descendants, elementChildren, isW, textOf, val } from "./xml";
 
 export type { ChangeEntry, FormatSummary } from "./apply";
 export { FormatInputError } from "./docx-io";
 export { ContentChangedError } from "./verify";
 export type { Classification } from "./roles";
+export type { Analyzer, ReportDetails } from "./details";
 
 /** Decides the role of each paragraph/table. Throwing makes the pipeline fall back to heuristics. */
 export type Classifier = (items: Item[]) => Promise<Classification>;
@@ -24,28 +28,44 @@ export interface FormatResult {
   warnings: string[];
   classifiedBy: "claude" | "heuristic";
   model?: string;
+  /** "format": restyled in place (started from the TCG template); "rebuild": moved into a fresh copy of the template. */
+  mode: "format" | "rebuild";
 }
 
+let templateBytes: Promise<Buffer> | null = null;
+function templateBuffer(): Promise<Buffer> {
+  templateBytes ??= readFile(path.join(process.cwd(), "templates", "tcg-report-template.docx"));
+  return templateBytes;
+}
+
+// Read-only: the in-place formatter only copies styles and lists from it.
 let templateCache: Promise<DocxPackage> | null = null;
 function loadTemplate(): Promise<DocxPackage> {
-  templateCache ??= readFile(path.join(process.cwd(), "templates", "tcg-report-template.docx")).then((b) => DocxPackage.load(b));
+  templateCache ??= templateBuffer().then((b) => DocxPackage.load(b));
   return templateCache;
 }
 
-// Settings children that must come after w:updateFields (ECMA-376 order).
-const AFTER_UPDATE_FIELDS = [
-  "hdrShapeDefaults", "footnotePr", "endnotePr", "compat", "docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang",
-  "clrSchemeMapping", "doNotIncludeSubdocsInStats", "doNotAutoCompressPictures", "forceUpgrade", "captions",
-  "readModeInkLockDown", "smartTagType", "schemaLibrary", "shapeDefaults", "doNotEmbedSmartTags", "decimalSymbol", "listSeparator",
-];
+/** A draft started from the TCG template still has its cover table and Text styles. */
+async function startedFromTemplate(pkg: DocxPackage): Promise<boolean> {
+  if (!pkg.has("word/styles.xml") || !pkg.has("word/numbering.xml")) return false;
+  const styles = await pkg.xml("word/styles.xml");
+  if (!descendants(styles, "style").some((s) => s.getAttribute("w:styleId") === "Text1")) return false;
+  const doc = await pkg.xml("word/document.xml");
+  const body = elementChildren(doc.documentElement!).find((e) => isW(e, "body"));
+  const firstTable = body ? elementChildren(body).slice(0, 5).find((e) => isW(e, "tbl")) : undefined;
+  const usesText = descendants(doc, "pStyle").some((s) => /^Text[1-5]$/.test(val(s) ?? ""));
+  return !!firstTable && /project reference/i.test(textOf(firstTable)) && usesText;
+}
 
-/** Asks Word to refresh the table of contents and other fields when the document is opened. */
-function requestFieldUpdate(settings: Document): void {
-  const root = settings.documentElement!;
-  if (child(root, "updateFields")) return;
-  const el = makeEl(settings, "updateFields", { val: "true" });
-  const before = elementChildren(root).find((c) => AFTER_UPDATE_FIELDS.includes(c.localName ?? "") || c.namespaceURI?.includes("/math"));
-  root.insertBefore(el, before ?? null);
+/**
+ * Formats any report to TCG standards. Drafts started from the TCG template are restyled in place;
+ * anything else is rebuilt into a fresh copy of the template.
+ */
+export async function processReport(input: Buffer | Uint8Array, opts: { classify?: Classifier; analyze?: Analyzer; mode?: "auto" | "format" | "rebuild" } = {}): Promise<FormatResult> {
+  let mode = opts.mode ?? "auto";
+  if (mode === "auto") mode = (await startedFromTemplate(await DocxPackage.load(input))) ? "format" : "rebuild";
+  if (mode === "format") return formatReport(input, opts);
+  return rebuildReport(input, await templateBuffer(), opts);
 }
 
 export async function formatReport(input: Buffer | Uint8Array, opts: { classify?: Classifier } = {}): Promise<FormatResult> {
@@ -88,9 +108,7 @@ export async function formatReport(input: Buffer | Uint8Array, opts: { classify?
 
   assertSameContent(before, fingerprint(doc), summary.emptyParagraphsRemoved);
 
-  if (summary.reviewColoredRuns) warnings.push(`${summary.reviewColoredRuns} run(s) of red text were left as-is — they may be reviewer notes to resolve before issue.`);
-  if (summary.highlightedRuns) warnings.push(`${summary.highlightedRuns} highlighted run(s) were left as-is — check for placeholders or notes before issue.`);
-  if (summary.paragraphsKept) warnings.push(`${summary.paragraphsKept} paragraph(s) were left unchanged because their role was unclear.`);
+  warnings.push(...summaryWarnings(summary));
 
-  return { buffer: await pkg.save(), summary, changes, warnings, classifiedBy: cls.source, model: cls.model };
+  return { buffer: await pkg.save(), summary, changes, warnings, classifiedBy: cls.source, model: cls.model, mode: "format" };
 }
