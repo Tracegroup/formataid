@@ -6,7 +6,10 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 // functions cannot receive or return bodies larger than 4.5 MB.
 
 export const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const PDF_TYPE = "application/pdf";
 export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
+/** Claude accepts requests up to 32 MB, and base64 adds a third. */
+export const MAX_PDF_BYTES = 20 * 1024 * 1024;
 export const KEY_PREFIX = "formatassist";
 
 let client: S3Client | null = null;
@@ -31,9 +34,14 @@ export function createUploadUrl(key: string, contentType: string): Promise<strin
   return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }), { expiresIn: 300 });
 }
 
-/** True for a key this user was given by /api/uploads. */
-export function isOwnUpload(userId: string, key: unknown): key is string {
-  return typeof key === "string" && key.startsWith(`${KEY_PREFIX}/${userId}/`) && key.endsWith("/original.docx") && !key.includes("..");
+/** True for a key this user was given by /api/uploads, of an accepted file type. */
+export function isOwnUpload(userId: string, key: unknown, types: ("docx" | "pdf")[] = ["docx"]): key is string {
+  return (
+    typeof key === "string" &&
+    key.startsWith(`${KEY_PREFIX}/${userId}/`) &&
+    types.some((t) => key.endsWith(`/original.${t}`)) &&
+    !key.includes("..")
+  );
 }
 
 /** Presigned GET that makes the browser save the file under `filename`. */
