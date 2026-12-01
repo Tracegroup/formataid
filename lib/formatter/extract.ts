@@ -113,7 +113,7 @@ function runFlag(r: Element, name: string): boolean {
   return !!el && val(el) !== "0" && val(el) !== "false";
 }
 
-function describeParagraph(p: Element, id: number, region: Region, styles: StyleView, numbering: NumberingView): ParaItem {
+export function describeParagraph(p: Element, id: number, region: Region, styles: StyleView, numbering: NumberingView): ParaItem {
   const pPr = child(p, "pPr");
   const style = paragraphStyle(p);
   const direct = child(pPr, "numPr");
@@ -150,7 +150,7 @@ function describeParagraph(p: Element, id: number, region: Region, styles: Style
   };
 }
 
-function describeTable(tbl: Element, id: number, region: Region): TableItem {
+export function describeTable(tbl: Element, id: number, region: Region): TableItem {
   const rows = children(tbl, "tr");
   const cellText = (tc: Element) => textOf(tc).replace(/\s+/g, " ").trim();
   const firstRow = rows[0] ? children(rows[0], "tc").map(cellText).join(" | ") : "";
@@ -181,7 +181,7 @@ function hasSectPr(el: Element): boolean {
   return isW(el, "p") && !!child(child(el, "pPr"), "sectPr");
 }
 
-function isTocContent(el: Element): boolean {
+export function isTocContent(el: Element): boolean {
   if (descendants(el, "pStyle").some((s) => /^TOC/i.test(val(s) ?? ""))) return true;
   return descendants(el, "instrText").some((t) => /\bTOC\b/.test(t.textContent ?? ""));
 }

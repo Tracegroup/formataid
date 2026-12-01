@@ -52,7 +52,7 @@ export function DownloadButton({ job, file = "formatted", size = "default" }: { 
         }}
       >
         {busy ? <Loader2 className="animate-spin" /> : file === "formatted" ? <Download /> : <FileText />}
-        {file === "formatted" ? "Download formatted report" : "Original"}
+        {file === "original" ? "Original" : job.kind === "quarterly" ? "Download report" : "Download formatted report"}
       </Button>
       {error && <span className="text-xs text-red-600">{error}</span>}
     </span>
@@ -61,6 +61,8 @@ export function DownloadButton({ job, file = "formatted", size = "default" }: { 
 
 export default function JobResult({ job }: { job: JobView }) {
   const s = job.summary;
+  const quarterly = job.kind === "quarterly";
+  const model = MODEL_LABELS[job.model ?? ""] ?? job.model ?? "Claude";
   const rows = s ? ROWS.filter((r) => s[r.key] > 0) : [];
   return (
     <div className="space-y-4">
@@ -68,27 +70,30 @@ export default function JobResult({ job }: { job: JobView }) {
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-900">{job.formattedFilename}</p>
           <p className="text-xs text-muted-foreground">
-            Formatted in {(job.durationMs / 1000).toFixed(0)}s ·{" "}
-            {job.classifiedBy === "claude" ? `structure read by ${MODEL_LABELS[job.model ?? ""] ?? job.model ?? "Claude"}` : "rule-based structure detection"} · content
-            verified unchanged
+            {quarterly ? "Created" : "Formatted"} in {(job.durationMs / 1000).toFixed(0)}s ·{" "}
+            {quarterly
+              ? `timeline and outlook written by ${model} · issue tracker copied word-for-word`
+              : `${job.classifiedBy === "claude" ? `structure read by ${model}` : "rule-based structure detection"} · content verified unchanged`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <DownloadButton job={job} />
-          <DownloadButton job={job} file="original" />
+          {!quarterly && <DownloadButton job={job} file="original" />}
         </div>
       </div>
 
-      <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Changes made{job.changes ? <span className="font-normal text-muted-foreground"> · {job.changes.length}</span> : null}
-        </h3>
-        {job.changes ? <ChangeLog changes={job.changes} /> : <p className="text-sm text-muted-foreground">Loading changes…</p>}
-      </section>
+      {!quarterly && (
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Changes made{job.changes ? <span className="font-normal text-muted-foreground"> · {job.changes.length}</span> : null}
+          </h3>
+          {job.changes ? <ChangeLog changes={job.changes} /> : <p className="text-sm text-muted-foreground">Loading changes…</p>}
+        </section>
+      )}
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-slate-900">Summary</h3>
-        {rows.length > 0 ? (
+        {!quarterly && <h3 className="text-sm font-semibold text-slate-900">Summary</h3>}
+        {quarterly ? null : rows.length > 0 ? (
           <ul className="divide-y rounded-lg border bg-white text-sm">
             {rows.map((r) => (
               <li key={r.key} className="flex items-center justify-between px-3 py-2">
@@ -115,10 +120,12 @@ export default function JobResult({ job }: { job: JobView }) {
         )}
       </section>
 
-      <p className="text-xs text-muted-foreground">
-        Tracked changes and comments are left exactly as they were. Word will offer to update the table of contents when you open the file — choose
-        Yes.
-      </p>
+      {!quarterly && (
+        <p className="text-xs text-muted-foreground">
+          Tracked changes and comments are left exactly as they were. Word will offer to update the table of contents when you open the file — choose
+          Yes.
+        </p>
+      )}
     </div>
   );
 }

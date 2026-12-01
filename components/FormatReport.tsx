@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/client";
 import type { JobView } from "@/lib/jobs";
 
-const MAX_MB = 30;
+export const MAX_MB = 30;
 
 type Phase =
   | { name: "idle" }
@@ -28,7 +28,17 @@ function putWithProgress(url: string, file: File, contentType: string, onProgres
   });
 }
 
-function Elapsed({ since }: { since: number }) {
+/** Uploads one report to S3 and returns its key. */
+export async function uploadDocx(file: File, onProgress: (p: number) => void = () => {}): Promise<string> {
+  const { key, uploadUrl, contentType } = await api<{ key: string; uploadUrl: string; contentType: string }>("/api/uploads", {
+    method: "POST",
+    json: { filename: file.name, size: file.size },
+  });
+  await putWithProgress(uploadUrl, file, contentType, onProgress);
+  return key;
+}
+
+export function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -53,11 +63,7 @@ export default function FormatReport() {
     }
     try {
       setPhase({ name: "uploading", file, progress: 0 });
-      const { key, uploadUrl, contentType } = await api<{ key: string; uploadUrl: string; contentType: string }>("/api/uploads", {
-        method: "POST",
-        json: { filename: file.name, size: file.size },
-      });
-      await putWithProgress(uploadUrl, file, contentType, (progress) => setPhase({ name: "uploading", file, progress }));
+      const key = await uploadDocx(file, (progress) => setPhase({ name: "uploading", file, progress }));
       setPhase({ name: "formatting", file, startedAt: Date.now() });
       const { job } = await api<{ job: JobView }>("/api/jobs", { method: "POST", json: { key, filename: file.name } });
       setPhase({ name: "done", job });
@@ -95,7 +101,7 @@ export default function FormatReport() {
         >
           <FileUp className="size-8 text-[#1B3566]" />
           <span className="text-sm font-medium text-slate-900">Drop a report here, or click to choose a file</span>
-          <span className="text-xs text-muted-foreground">Word document (.docx) started from the TCG report template · up to {MAX_MB} MB</span>
+          <span className="text-xs text-muted-foreground">Word document (.docx) in any layout · up to {MAX_MB} MB</span>
         </button>
       )}
       <input ref={input} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={(e) => onFiles(e.target.files)} />
@@ -141,14 +147,15 @@ export default function FormatReport() {
         <section className="rounded-xl border bg-white p-5 text-sm text-slate-700">
           <h2 className="mb-2 font-semibold text-slate-900">What gets fixed</h2>
           <ul className="list-disc space-y-1 pl-5">
+            <li>Reports not started from the TCG template are rebuilt into it: TCG cover (filled with the title, date, building, address and corporation found in the report), table of contents, letterhead, sign-off and appendix page numbering.</li>
             <li>Headings, body text and bullets are set to the TCG styles (fonts, sizes, indents, spacing and numbering).</li>
             <li>Tables get the TCG header and row shading, are aligned to their section and resized to fit the page.</li>
             <li>Manual font, size and colour overrides and stray empty lines are removed.</li>
           </ul>
           <h2 className="mb-2 mt-4 font-semibold text-slate-900">What is never changed</h2>
           <ul className="list-disc space-y-1 pl-5">
-            <li>The wording — every run is checked, and the file is rejected if any text would change.</li>
-            <li>The cover page, table of contents, signature block, appendices, tracked changes and comments.</li>
+            <li>The wording — every run is checked, and the file is rejected if any text would change. Cover details are only taken word-for-word from the report.</li>
+            <li>The author&rsquo;s Limitations, tracked changes and comments. For drafts already started from the TCG template, the cover, contents, signature block and appendices are also left as they are.</li>
           </ul>
         </section>
       )}

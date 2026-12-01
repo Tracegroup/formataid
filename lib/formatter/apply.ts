@@ -55,6 +55,15 @@ export interface FormatSummary {
   highlightedRuns: number;
 }
 
+/** Things in the formatted text that people should look at before issue. */
+export function summaryWarnings(summary: FormatSummary): string[] {
+  const out: string[] = [];
+  if (summary.reviewColoredRuns) out.push(`${summary.reviewColoredRuns} run(s) of red text were left as-is — they may be reviewer notes to resolve before issue.`);
+  if (summary.highlightedRuns) out.push(`${summary.highlightedRuns} highlighted run(s) were left as-is — check for placeholders or notes before issue.`);
+  if (summary.paragraphsKept) out.push(`${summary.paragraphsKept} paragraph(s) were left unchanged because their role was unclear.`);
+  return out;
+}
+
 export function emptySummary(): FormatSummary {
   return {
     headings: 0,
@@ -74,7 +83,7 @@ export function emptySummary(): FormatSummary {
   };
 }
 
-export type ChangeKind = "heading" | "body" | "bullet" | "numbered" | "caption" | "table" | "photo" | "empty";
+export type ChangeKind = "heading" | "body" | "bullet" | "numbered" | "caption" | "table" | "photo" | "empty" | "cover" | "replaced";
 
 /** One paragraph or table that was changed, described for people reviewing the result. */
 export interface ChangeEntry {

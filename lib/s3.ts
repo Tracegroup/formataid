@@ -31,6 +31,11 @@ export function createUploadUrl(key: string, contentType: string): Promise<strin
   return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }), { expiresIn: 300 });
 }
 
+/** True for a key this user was given by /api/uploads. */
+export function isOwnUpload(userId: string, key: unknown): key is string {
+  return typeof key === "string" && key.startsWith(`${KEY_PREFIX}/${userId}/`) && key.endsWith("/original.docx") && !key.includes("..");
+}
+
 /** Presigned GET that makes the browser save the file under `filename`. */
 export function createDownloadUrl(key: string, filename: string): Promise<string> {
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");

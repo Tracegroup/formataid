@@ -1,4 +1,4 @@
-import { descendants, type Document } from "./xml";
+import { descendants, isW, type Document, type Element } from "./xml";
 
 /** Everything that counts as content. Formatting may change; none of this may. */
 export interface ContentFingerprint {
@@ -12,11 +12,17 @@ const COUNTED = [
 ];
 
 export function fingerprint(doc: Document): ContentFingerprint {
-  const text = [...descendants(doc, "t"), ...descendants(doc, "delText"), ...descendants(doc, "instrText")]
+  return fingerprintOf([doc]);
+}
+
+/** Fingerprint of a set of blocks taken together (for content moved into another document). */
+export function fingerprintOf(roots: (Document | Element)[], ignore: string[] = []): ContentFingerprint {
+  const all = (name: string) => roots.flatMap((r) => (isW(r, name) ? [r as Element] : []).concat(descendants(r, name)));
+  const text = [...all("t"), ...all("delText"), ...all("instrText")]
     .map((t) => t.textContent ?? "")
     .join("\u0000");
-  const counts: Record<string, number> = { p: descendants(doc, "p").length };
-  for (const name of COUNTED) counts[name] = descendants(doc, name).length;
+  const counts: Record<string, number> = { p: all("p").length };
+  for (const name of COUNTED) if (!ignore.includes(name)) counts[name] = all(name).length;
   return { text, counts };
 }
 

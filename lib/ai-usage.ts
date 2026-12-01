@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 
-export type AiTask = "classify_report" | "connection_test";
+export type AiTask = "classify_report" | "analyze_report" | "quarterly_report" | "connection_test";
 
 export interface AiUsageEntry {
   userId: string;
