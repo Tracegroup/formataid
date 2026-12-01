@@ -9,36 +9,41 @@ import { jobsCollection, toJobView, type JobDoc } from "@/lib/jobs";
 import { llmErrorMessage } from "@/lib/llm";
 import { buildQuarterly, type SourceFile } from "@/lib/quarterly/build";
 import { claudeNarrator } from "@/lib/quarterly/narrative-ai";
+import { claudePdfReader } from "@/lib/quarterly/pdf-ai";
 import type { Discipline } from "@/lib/quarterly/parse";
-import { DOCX_TYPE, KEY_PREFIX, MAX_UPLOAD_BYTES, getObjectBuffer, getObjectSize, isOwnUpload, putObject } from "@/lib/s3";
+import { DOCX_TYPE, KEY_PREFIX, MAX_PDF_BYTES, MAX_UPLOAD_BYTES, getObjectBuffer, getObjectSize, isOwnUpload, putObject } from "@/lib/s3";
 
 export const maxDuration = 300;
 
 const MAX_PER_DISCIPLINE = 4;
 type Upload = { key?: string; filename?: string };
 
-/** Combines uploaded monthly mechanical and electrical reports into one TMG quarterly report. */
+/** Combines uploaded monthly mechanical and/or electrical reports into one TMG quarterly report. */
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
-  const body = await readJson<{ quarter?: number; year?: number; mechanical?: Upload[]; electrical?: Upload[] }>(req);
+  const body = await readJson<{ quarter?: number; year?: number; name?: string; title?: string; mechanical?: Upload[]; electrical?: Upload[] }>(req);
   const quarter = Number(body.quarter);
   const year = Number(body.year);
   if (![1, 2, 3, 4].includes(quarter) || !Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, "Choose the quarter and year.");
 
+  const preparedBy = { name: String(body.name ?? "").trim().slice(0, 100), title: String(body.title ?? "").trim().slice(0, 100) };
+  if (!preparedBy.name) throw new HttpError(400, "Enter who the report is prepared by.");
+
   const uploads = (["mechanical", "electrical"] as Discipline[]).flatMap((discipline) => {
-    const list = body[discipline];
-    if (!Array.isArray(list) || !list.length) throw new HttpError(400, `Add at least one ${discipline} report.`);
+    const list = body[discipline] ?? [];
+    if (!Array.isArray(list)) throw new HttpError(400, "Invalid upload.");
     if (list.length > MAX_PER_DISCIPLINE) throw new HttpError(400, `Add at most ${MAX_PER_DISCIPLINE} ${discipline} reports.`);
     return list.map((u) => {
       const key = u?.key;
-      if (!isOwnUpload(user.id, key)) throw new HttpError(400, "Invalid upload.");
+      if (!isOwnUpload(user.id, key, ["docx", "pdf"])) throw new HttpError(400, "Invalid upload.");
       return { key, discipline, filename: String(u.filename ?? "report.docx").slice(0, 200) };
     });
   });
+  if (!uploads.length) throw new HttpError(400, "Add at least one report.");
   for (const u of uploads) {
     const size = await getObjectSize(u.key).catch(() => 0);
     if (!size) throw new HttpError(400, `“${u.filename}” could not be found. Please upload it again.`);
-    if (size > MAX_UPLOAD_BYTES) throw new HttpError(400, `“${u.filename}” is too large.`);
+    if (size > (u.key.endsWith(".pdf") ? MAX_PDF_BYTES : MAX_UPLOAD_BYTES)) throw new HttpError(400, `“${u.filename}” is too large.`);
   }
 
   const _id = new ObjectId();
@@ -61,7 +66,8 @@ export const POST = handle(async (req: Request) => {
     const files: SourceFile[] = await Promise.all(
       uploads.map(async (u) => ({ data: await getObjectBuffer(u.key), filename: u.filename, discipline: u.discipline }))
     );
-    const result = await buildQuarterly(files, { quarter, year }, claudeNarrator({ userId: user.id, email: user.email, jobId: _id.toHexString() }));
+    const who = { userId: user.id, email: user.email, jobId: _id.toHexString() };
+    const result = await buildQuarterly(files, { quarter, year, preparedBy }, claudeNarrator(who), claudePdfReader(who));
     const outputKey = `${KEY_PREFIX}/${user.id}/${randomUUID()}/quarterly.docx`;
     await putObject(outputKey, result.buffer, DOCX_TYPE);
     const job: JobDoc = {

@@ -72,7 +72,7 @@ export default function JobResult({ job }: { job: JobView }) {
           <p className="text-xs text-muted-foreground">
             {quarterly ? "Created" : "Formatted"} in {(job.durationMs / 1000).toFixed(0)}s ·{" "}
             {quarterly
-              ? `timeline and outlook written by ${model} · issue tracker copied word-for-word`
+              ? `timeline and outlook written by ${model} · issue tracker taken from the latest reports`
               : `${job.classifiedBy === "claude" ? `structure read by ${model}` : "rule-based structure detection"} · content verified unchanged`}
           </p>
         </div>

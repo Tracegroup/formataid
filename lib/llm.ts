@@ -21,8 +21,8 @@ export interface LlmUsage {
 interface BaseOptions {
   config: AiConfig;
   system: string;
-  /** Stable context sent first in the user turn and marked for prompt caching. */
-  context: string;
+  /** Stable context sent first in the user turn and marked for prompt caching (a PDF is not: it is read once). */
+  context: string | { pdf: Buffer };
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
   maxTokens?: number;
   /** Who/what the call is for — recorded to the aiUsage collection. */
@@ -51,7 +51,9 @@ async function claudeCall(opts: BaseOptions, instruction: string, format?: Anthr
         {
           role: "user",
           content: [
-            { type: "text", text: opts.context, cache_control: { type: "ephemeral" } },
+            typeof opts.context === "string"
+              ? { type: "text", text: opts.context, cache_control: { type: "ephemeral" } }
+              : { type: "document", source: { type: "base64", media_type: "application/pdf", data: opts.context.pdf.toString("base64") } },
             { type: "text", text: instruction },
           ],
         },

@@ -20,7 +20,8 @@ Upload a drafted report (.docx in any layout) and download it formatted to TCG r
    - **Verification** (`verify.ts`): all text, tracked changes, comments, images and tables are compared before and after. If anything differs, the job fails and nothing is saved.
 3. The formatted file is stored in S3 and downloaded through a presigned link.
 
-**TMG Quarterly Report** (`/quarterly`, `POST /api/quarterly`, `lib/quarterly`): combines up to four monthly mechanical and four monthly electrical Maintenance Review Reports into one report in `templates/tmg-quarterly-template.docx`.
+**TMG Quarterly Report** (`/quarterly`, `POST /api/quarterly`, `lib/quarterly`): combines up to four monthly mechanical and/or four monthly electrical Maintenance Review Reports into one report in `templates/tmg-quarterly-template.docx`.
+- Reports can be Word or PDF. `pdf-ai.ts`: Claude transcribes a PDF (text or scan) into the same fields. Its wording cannot be guaranteed, so every PDF is listed under “Check before issuing”.
 - `parse.ts` reads the cover, Key Issues and tracker tables. Each tracker is cumulative, so key issues and the issue tracker are copied word-for-word from the latest report of each discipline, and all counts come from it.
 - `narrative-ai.ts`: Claude writes the timeline, system health and forward look. Any figure that is in none of the reports is flagged, and the contractors' names must appear word-for-word.
 - `build.ts` assembles the document and cross-checks the sources: reports for different buildings are refused; mismatched months, cover counts and renamed or removed items are listed under “Check before issuing”.
