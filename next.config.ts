@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The formatter loads the bundled TCG template from disk at runtime; ship it with the jobs function.
+  // The bundled templates are read from disk at runtime; ship them with the functions that use them.
   outputFileTracingIncludes: {
     "/api/jobs": ["./templates/**"],
+    "/api/quarterly": ["./templates/tmg-quarterly-template.docx"],
   },
   async headers() {
     return [

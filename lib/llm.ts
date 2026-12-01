@@ -127,11 +127,11 @@ export async function generateText(opts: BaseOptions & { instruction: string }):
 }
 
 /** Turns SDK/network errors into a message that's safe to show in the UI. */
-export function llmErrorMessage(err: unknown): string {
+export function llmErrorMessage(err: unknown, fallback = "Something went wrong while calling Claude."): string {
   if (err instanceof LlmError) return err.message;
   if (err instanceof Anthropic.RateLimitError) return "Claude is rate limiting requests. Please wait a minute and try again.";
   if (err instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Check the server configuration.";
   if (err instanceof Anthropic.APIConnectionError) return "Could not reach Claude. Please try again.";
   if (err instanceof Anthropic.APIError) return `Claude API error: ${err.message}`;
-  return "Something went wrong while calling Claude.";
+  return fallback;
 }

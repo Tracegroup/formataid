@@ -15,7 +15,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   const original = new URL(req.url).searchParams.get("file") === "original";
   const key = original ? job.inputKey : job.outputKey;
   if (!key) throw new HttpError(404, "This job has no formatted file.");
-  const url = await createDownloadUrl(key, original ? job.filename : formattedFilename(job.filename));
+  const url = await createDownloadUrl(key, original ? job.filename : formattedFilename(job));
   await logAudit(user.email, "report_downloaded", { jobId: id, file: original ? "original" : "formatted" });
   return NextResponse.json({ url });
 });

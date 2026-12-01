@@ -9,6 +9,7 @@ export type AuditAction =
   | "user_updated"
   | "password_reset"
   | "report_formatted"
+  | "quarterly_created"
   | "report_downloaded"
   | "settings_changed";
 

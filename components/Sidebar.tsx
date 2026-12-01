@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { FileUp, History, KeyRound, LogOut, Menu, Settings2, Users, X } from "lucide-react";
+import { CalendarRange, FileUp, History, KeyRound, LayoutDashboard, LogOut, Menu, Settings2, Users, X } from "lucide-react";
 import type { Role } from "@/lib/session";
 import { api } from "@/lib/client";
 
@@ -18,7 +18,9 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { label: "Format Report", href: "/", icon: FileUp },
+  { label: "Dashboard", href: "/", icon: LayoutDashboard },
+  { label: "Format Report", href: "/format", icon: FileUp },
+  { label: "TMG Quarterly Report", href: "/quarterly", icon: CalendarRange },
   { label: "History", href: "/history", icon: History },
   { label: "Users", href: "/admin/users", icon: Users, roles: ["super_admin"] },
   { label: "AI & Usage", href: "/admin/settings", icon: Settings2, roles: ["super_admin", "admin"] },

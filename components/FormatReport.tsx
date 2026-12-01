@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/client";
 import type { JobView } from "@/lib/jobs";
 
-const MAX_MB = 30;
+export const MAX_MB = 30;
 
 type Phase =
   | { name: "idle" }
@@ -28,7 +28,17 @@ function putWithProgress(url: string, file: File, contentType: string, onProgres
   });
 }
 
-function Elapsed({ since }: { since: number }) {
+/** Uploads one report to S3 and returns its key. */
+export async function uploadDocx(file: File, onProgress: (p: number) => void = () => {}): Promise<string> {
+  const { key, uploadUrl, contentType } = await api<{ key: string; uploadUrl: string; contentType: string }>("/api/uploads", {
+    method: "POST",
+    json: { filename: file.name, size: file.size },
+  });
+  await putWithProgress(uploadUrl, file, contentType, onProgress);
+  return key;
+}
+
+export function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -53,11 +63,7 @@ export default function FormatReport() {
     }
     try {
       setPhase({ name: "uploading", file, progress: 0 });
-      const { key, uploadUrl, contentType } = await api<{ key: string; uploadUrl: string; contentType: string }>("/api/uploads", {
-        method: "POST",
-        json: { filename: file.name, size: file.size },
-      });
-      await putWithProgress(uploadUrl, file, contentType, (progress) => setPhase({ name: "uploading", file, progress }));
+      const key = await uploadDocx(file, (progress) => setPhase({ name: "uploading", file, progress }));
       setPhase({ name: "formatting", file, startedAt: Date.now() });
       const { job } = await api<{ job: JobView }>("/api/jobs", { method: "POST", json: { key, filename: file.name } });
       setPhase({ name: "done", job });

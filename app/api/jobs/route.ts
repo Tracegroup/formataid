@@ -7,7 +7,7 @@ import { ContentChangedError, FormatInputError, processReport } from "@/lib/form
 import { claudeClassifier } from "@/lib/formatter/classify";
 import { claudeAnalyzer } from "@/lib/formatter/details-ai";
 import { jobsCollection, toJobView, type JobDoc } from "@/lib/jobs";
-import { DOCX_TYPE, KEY_PREFIX, MAX_UPLOAD_BYTES, getObjectBuffer, getObjectSize, putObject } from "@/lib/s3";
+import { DOCX_TYPE, MAX_UPLOAD_BYTES, getObjectBuffer, getObjectSize, isOwnUpload, putObject } from "@/lib/s3";
 
 // Claude classification and detail extraction of a long report plus S3 transfers can take a minute or two.
 export const maxDuration = 300;
@@ -16,8 +16,7 @@ export const maxDuration = 300;
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const { key, filename } = await readJson<{ key?: string; filename?: string }>(req);
-  const ownPrefix = `${KEY_PREFIX}/${user.id}/`;
-  if (!key || !key.startsWith(ownPrefix) || !key.endsWith("/original.docx") || key.includes("..")) throw new HttpError(400, "Invalid upload.");
+  if (!isOwnUpload(user.id, key)) throw new HttpError(400, "Invalid upload.");
   const name = (filename ?? "report.docx").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 200);
 
   const size = await getObjectSize(key).catch(() => 0);

@@ -5,11 +5,15 @@ import { getDb } from "@/lib/mongodb";
 
 export interface JobDoc {
   _id: ObjectId;
+  /** Absent on format jobs. */
+  kind?: "quarterly";
   userId: string;
   userEmail: string;
   userName: string;
   filename: string;
-  inputKey: string;
+  /** Null for quarterly jobs, whose sources are in `inputs`. */
+  inputKey: string | null;
+  inputs?: { key: string; filename: string; discipline: string }[];
   outputKey: string | null;
   status: "done" | "failed";
   error: string | null;
@@ -25,6 +29,7 @@ export interface JobDoc {
 /** Shape sent to the browser — never includes S3 keys. */
 export interface JobView {
   id: string;
+  kind: "format" | "quarterly";
   filename: string;
   formattedFilename: string;
   status: JobDoc["status"];
@@ -51,15 +56,16 @@ export async function jobsCollection() {
   return col;
 }
 
-export function formattedFilename(filename: string): string {
-  return `${filename.replace(/\.docx$/i, "")} - Formatted.docx`;
+export function formattedFilename({ filename, kind }: Pick<JobDoc, "filename" | "kind">): string {
+  return kind === "quarterly" ? filename : `${filename.replace(/\.docx$/i, "")} - Formatted.docx`;
 }
 
 export function toJobView(job: JobDoc | Omit<JobDoc, "changes">): JobView {
   return {
     id: job._id.toHexString(),
+    kind: job.kind ?? "format",
     filename: job.filename,
-    formattedFilename: formattedFilename(job.filename),
+    formattedFilename: formattedFilename(job),
     status: job.status,
     error: job.error,
     summary: job.summary,
