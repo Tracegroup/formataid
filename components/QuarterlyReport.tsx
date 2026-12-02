@@ -86,6 +86,7 @@ export default function QuarterlyReport() {
   const [quarter, setQuarter] = useState("");
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
+  const [manager, setManager] = useState("");
   const [year, setYear] = useState(() => String(new Date().getFullYear()));
 
   async function create() {
@@ -101,7 +102,7 @@ export default function QuarterlyReport() {
       };
       const uploaded = { mechanical: await Promise.all(mechanical.map(upload)), electrical: await Promise.all(electrical.map(upload)) };
       setPhase({ name: "building", startedAt: Date.now() });
-      const { job } = await api<{ job: JobView }>("/api/quarterly", { method: "POST", json: { quarter: Number(quarter), year: Number(year), name, title, ...uploaded } });
+      const { job } = await api<{ job: JobView }>("/api/quarterly", { method: "POST", json: { quarter: Number(quarter), year: Number(year), name, title, propertyManager: manager, ...uploaded } });
       setPhase({ name: "done", job });
     } catch (err) {
       setError(errorMessage(err));
@@ -183,7 +184,13 @@ export default function QuarterlyReport() {
           <Label htmlFor="title">Title (optional)</Label>
           <Input id="title" autoComplete="organization-title" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        <Button className="bg-[#1B3566] hover:bg-[#1B3566]/90" disabled={!(mechanical.length + electrical.length) || !quarter || !year || !name.trim()} onClick={() => void create()}>
+        <div className="w-48 space-y-1.5">
+          <Label htmlFor="manager">Property manager</Label>
+          <Input id="manager" maxLength={100} value={manager} onChange={(e) => setManager(e.target.value)} />
+        </div>
+        <Button
+          className="bg-[#1B3566] hover:bg-[#1B3566]/90"
+          disabled={!(mechanical.length + electrical.length) || !quarter || !year || !name.trim() || !manager.trim()} onClick={() => void create()}>
           Create quarterly report
         </Button>
       </div>
@@ -196,6 +203,7 @@ export default function QuarterlyReport() {
           <li>Counts are calculated from those trackers.</li>
           <li>The timeline, system health and forward look are written by AI from all the reports. Review them before issuing.</li>
           <li>The cover and sign-off show the “Prepared by” name and title. Signatures are never added.</li>
+          <li>The cover’s distribution names the property manager you enter.</li>
         </ul>
       </section>
     </div>

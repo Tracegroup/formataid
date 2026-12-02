@@ -15,6 +15,7 @@ Return:
   - outcome: the result or current status, a few words such as "Repair outstanding" or "Quote approved; scheduling required". Do not claim an issue was resolved unless a report says so.
 - systems: 4 to 6 building systems for the health dashboard, for example Heating, Cooling, Ventilation, DHW, Electrical. Include Electrical only when there are electrical reports, and only systems the reports cover (fewer than 4 is fine). status: GREEN = operating normally, AMBER = action pending, RED = urgent. note: at most 8 words.
 - forwardLook: up to 10 open items for the next quarter, most important first, from all disciplines given. item: short description; expectedAction: who does what; priority: HIGH, MEDIUM or LOW, matching the reports' own risk rating when the item has one.
+- highlights: up to 4 headline results of the quarter for the board, for example repair quotes approved, capital repairs confirmed complete, value of repairs quoted or approved, safety hazards resolved. Each must be a figure the reports state, or a count of items the reports name. value: the figure only, such as "3" or "$40,000+"; label: a few words, such as "Capital repairs confirmed complete". Do not repeat the total, resolved or open issue counts. Empty when the reports give none.
 - mechanicalContractor / electricalContractor: the maintenance contractor's company name exactly as written in the reports, "" when not named. A company that only did one job (such as a test or a chemical subcontractor) is not the maintenance contractor.`;
 
 const rows = (props: Record<string, unknown>) => ({
@@ -26,11 +27,12 @@ const text = { type: "string" };
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["timeline", "systems", "forwardLook", "mechanicalContractor", "electricalContractor"],
+  required: ["timeline", "systems", "forwardLook", "highlights", "mechanicalContractor", "electricalContractor"],
   properties: {
     timeline: rows({ visit: text, action: text, outcome: text }),
     systems: rows({ name: text, status: { type: "string", enum: ["GREEN", "AMBER", "RED"] }, note: text }),
     forwardLook: rows({ item: text, expectedAction: text, priority: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] } }),
+    highlights: rows({ value: text, label: text }),
     mechanicalContractor: text,
     electricalContractor: text,
   },

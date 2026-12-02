@@ -8,6 +8,8 @@ export interface Narrative {
   timeline: { visit: string; action: string; outcome: string }[];
   systems: { name: string; status: "GREEN" | "AMBER" | "RED"; note: string }[];
   forwardLook: { item: string; expectedAction: string; priority: string }[];
+  /** Headline results for At a Glance and Value Delivered, e.g. { value: "$40K+", label: "Repair value managed" }. */
+  highlights: { value: string; label: string }[];
   mechanicalContractor: string;
   electricalContractor: string;
 }
@@ -203,13 +205,14 @@ export function unsupportedFigures(n: Narrative, reports: MonthlyReport[]): stri
     ...n.timeline.flatMap((t) => [t.visit, t.action, t.outcome]),
     ...n.systems.map((s) => s.note),
     ...n.forwardLook.flatMap((f) => [f.item, f.expectedAction]),
+    ...n.highlights.map((h) => h.label),
   ];
   return texts.filter((t) => numbersIn(t).some((x) => !known.has(x)));
 }
 
 export async function buildQuarterly(
   files: SourceFile[],
-  period: { quarter: number; year: number; preparedBy: { name: string; title: string } },
+  period: { quarter: number; year: number; preparedBy: { name: string; title: string }; propertyManager: string },
   narrate: Narrator,
   readPdf: PdfReader
 ): Promise<QuarterlyResult> {
@@ -225,13 +228,16 @@ export async function buildQuarterly(
 
   for (const t of unsupportedFigures(n, reports)) warnings.push(`This text has a figure that is not in the reports: “${t}”`);
   const sourceText = reports.map((r) => r.text).join("\n");
-  const contractors = disciplines.map(({ id, label }) => {
+  const contractors = disciplines.flatMap(({ id, label }) => {
     const c = id === "mechanical" ? n.mechanicalContractor : n.electricalContractor;
-    if (c && sourceText.includes(c)) return { label, name: c };
+    if (c && sourceText.includes(c)) return [c];
     warnings.push(`The ${label.toLowerCase()} contractor was not found in the reports; fill it in on the cover.`);
-    return { label, name: "Not stated" };
+    return [];
   });
-  warnings.push("The timeline (section 1), System Status ratings and Forward Look are written by AI from the reports. Review them before issuing.");
+  const highlights = n.highlights.slice(0, 4);
+  warnings.push(
+    "The timeline (section 1), System Status ratings, Forward Look and the highlight figures in At a Glance and Value Delivered are written by AI from the reports. Review them before issuing."
+  );
 
   const q = `Q${period.quarter} ${period.year}`;
   const next = period.quarter === 4 ? `Q1 ${period.year + 1}` : `Q${period.quarter + 1} ${period.year}`;
@@ -271,40 +277,59 @@ export async function buildQuarterly(
     { border: null, xml: para(run(`${label}:`, { bold: true, color: NAVY, size: 22 }), spacing(80, 80)) },
     { border: null, xml: para(run(value, { size: 22 }), spacing(80, 80)) },
   ];
-  const tile = (value: number, label: string, color: string, fill: string): Cell => ({
-    xml: para(run(String(value), { bold: true, color, size: 40 }), spacing(80, 40) + CENTER) + para(run(label, { color, size: 18 }), spacing(0, 120) + CENTER),
+  const tile = (value: string, label: string, color: string, labelColor: string, fill: string): Cell => ({
+    xml: para(run(value, { bold: true, color, size: 48 }), spacing(120, 40) + CENTER) + para(run(label, { color: labelColor, size: 20 }), spacing(0, 120) + CENTER),
     fill,
-    border: null,
+    border: "DDDDDD",
   });
+  const pending = count("progress") + count("outstanding");
+  const glanceLine = (text: string, color: string, bold = false) => para(run(text, { bold, color, size: 18 }), spacing(0, 20) + CENTER);
+  const glance: Cell = {
+    xml: [
+      para(run(`${q} AT A GLANCE`, { bold: true, color: NAVY, size: 16 }), spacing(60, 40) + CENTER),
+      pending ? glanceLine("ACTION REQUIRED", "7F4F00", true) : "",
+      glanceLine(`${all.length} issues identified & tracked`, NAVY, true),
+      glanceLine(`${count("resolved")} resolved / completed`, "006100"),
+      ...highlights.map((h) => glanceLine(`${h.value} ${h.label}`, "006100")),
+      pending ? glanceLine(`${pending} ${pending === 1 ? "item requires" : "items require"} action`, DARK_RED, true) : "",
+    ].join(""),
+    fill: "FFF2CC",
+    border: "BF9000",
+  };
+  const blank: Cell = { xml: para(""), border: null };
+  const valueTiles = [
+    tile(String(reports.length), `Monthly ${reports.length === 1 ? "review" : "reviews"} completed`, NAVY, PURPLE, "F7F1F8"),
+    tile(String(sum((d) => d.resolved)), "Issues resolved this quarter", NAVY, PURPLE, "F7F1F8"),
+    ...highlights.map((h) => tile(h.value, h.label, "1E5C1E", "1E5C1E", "E2EFDA")),
+  ];
+  const valueRows: Cell[][] = [];
+  for (let i = 0; i < valueTiles.length; i += 3) valueRows.push(valueTiles.slice(i, i + 3));
+  const lastRow = valueRows[valueRows.length - 1];
+  while (lastRow.length < 3) lastRow.push({ xml: para(""), border: "DDDDDD" });
 
   const front = [
-    para(run("Quarterly Maintenance Review Report", { bold: true, color: NAVY, size: 44 }), spacing(0, 600) + CENTER),
+    para(run("Quarterly Maintenance Report", { bold: true, color: NAVY, size: 44 }), spacing(0, 600) + CENTER),
     tableXml(
       [900, 3000, 5460],
       [
         coverRow("Address", address),
         ...(corporation ? [coverRow("Corporation Number", corporation)] : []),
         coverRow("Reporting Period", `${q} (${months})`),
-        ...contractors.map((c) => coverRow(`${c.label} Contractor`, c.name)),
+        coverRow("Maintenance Contractor(s)", [...new Set(contractors)].join(", ") || "Not stated"),
         coverRow("Prepared By", [name, title].filter(Boolean).join(", ")),
-        coverRow("Distribution", "Board of Directors and Property Manager"),
+        coverRow("Distribution", `Board of Directors and ${period.propertyManager}, Property Manager`),
       ]
     ),
-    para("", spacing(0, 500)),
-    tableXml(
-      [3120, 3120, 3120],
-      [
-        [
-          tile(all.length, "Total Items", NAVY, "D6E3EE"),
-          tile(count("resolved"), BUCKETS[0].title, "006100", PALE_GREEN),
-          tile(count("progress") + count("outstanding"), "Pending / Outstanding", "7F4F00", "FFC000"),
-        ],
-      ]
-    ),
+    para("", spacing(0, 400)),
+    // The empty side cells only centre the box.
+    tableXml([2680, 4000, 2680], [[blank, glance, blank]]),
   ].join("");
 
   const summary = [
     heading(`QUARTERLY SUMMARY – ${q}`),
+    subheading("Value Delivered This Quarter"),
+    tableXml([3120, 3120, 3120], valueRows),
+    para("", spacing(0, 200)),
     tableXml(
       [7560, 1800],
       [
@@ -413,6 +438,7 @@ export async function buildQuarterly(
   for (const t of descendants(await pkg.xml("word/header1.xml"), "t")) {
     if (t.textContent === "ADDRESS") t.textContent = address;
     if (t.textContent === "PERIOD") t.textContent = `${q} (${months})`;
+    if (t.textContent === "Maintenance Management") t.textContent = "Maintenance Oversight";
   }
 
   return {

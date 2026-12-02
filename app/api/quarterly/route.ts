@@ -21,13 +21,15 @@ type Upload = { key?: string; filename?: string };
 /** Combines uploaded monthly mechanical and/or electrical reports into one TMG quarterly report. */
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
-  const body = await readJson<{ quarter?: number; year?: number; name?: string; title?: string; mechanical?: Upload[]; electrical?: Upload[] }>(req);
+  const body = await readJson<{ quarter?: number; year?: number; name?: string; title?: string; propertyManager?: string; mechanical?: Upload[]; electrical?: Upload[] }>(req);
   const quarter = Number(body.quarter);
   const year = Number(body.year);
   if (![1, 2, 3, 4].includes(quarter) || !Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, "Choose the quarter and year.");
 
   const preparedBy = { name: String(body.name ?? "").trim().slice(0, 100), title: String(body.title ?? "").trim().slice(0, 100) };
   if (!preparedBy.name) throw new HttpError(400, "Enter who the report is prepared by.");
+  const propertyManager = String(body.propertyManager ?? "").trim().slice(0, 100);
+  if (!propertyManager) throw new HttpError(400, "Enter the property manager's name for the distribution list.");
 
   const uploads = (["mechanical", "electrical"] as Discipline[]).flatMap((discipline) => {
     const list = body[discipline] ?? [];
@@ -67,7 +69,7 @@ export const POST = handle(async (req: Request) => {
       uploads.map(async (u) => ({ data: await getObjectBuffer(u.key), filename: u.filename, discipline: u.discipline }))
     );
     const who = { userId: user.id, email: user.email, jobId: _id.toHexString() };
-    const result = await buildQuarterly(files, { quarter, year, preparedBy }, claudeNarrator(who), claudePdfReader(who));
+    const result = await buildQuarterly(files, { quarter, year, preparedBy, propertyManager }, claudeNarrator(who), claudePdfReader(who));
     const outputKey = `${KEY_PREFIX}/${user.id}/${randomUUID()}/quarterly.docx`;
     await putObject(outputKey, result.buffer, DOCX_TYPE);
     const job: JobDoc = {

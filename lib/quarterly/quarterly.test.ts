@@ -27,6 +27,7 @@ const narrative = (over: Partial<Narrative> = {}): Narrative => ({
   timeline: [{ visit: "Jul 2026", action: "Looked", outcome: "Seen" }],
   systems: [{ name: "Electrical", status: "AMBER", note: "ok" }],
   forwardLook: [{ item: "Thing", expectedAction: "Do it", priority: "HIGH" }],
+  highlights: [{ value: "$40K+", label: "Repair value managed" }],
   mechanicalContractor: "",
   electricalContractor: "Invented Electric Inc.",
   ...over,
@@ -35,7 +36,7 @@ const narrator = (over?: Partial<Narrative>) => async () => ({ narrative: narrat
 const noPdf = async (): Promise<PdfReading> => {
   throw new Error("No PDF expected.");
 };
-const period = { quarter: 4, year: 2026, preparedBy: { name: "Sam Signer", title: "Manager" } };
+const period = { quarter: 4, year: 2026, preparedBy: { name: "Sam Signer", title: "Manager" }, propertyManager: "Pam Manager" };
 
 describe("quarterly report", () => {
   it("reads months and statuses", () => {
@@ -67,6 +68,13 @@ describe("quarterly report", () => {
     expect(warnings.join("\n")).toMatch(/renamed or removed\?.*Valve/);
     expect(textOf((await pkg.xml("word/document.xml")).documentElement!)).not.toContain("Invented Electric");
     expect(textOf((await pkg.xml("word/document.xml")).documentElement!)).toContain("Q1 2027");
+    expect(textOf((await pkg.xml("word/header1.xml")).documentElement!)).toContain("Maintenance Oversight");
+    const doc = textOf((await pkg.xml("word/document.xml")).documentElement!);
+    expect(doc).toContain("Quarterly Maintenance Report");
+    expect(doc).toContain("Board of Directors and Pam Manager, Property Manager");
+    expect(doc).toMatch(/Q4 2026 AT A GLANCE.*3 issues identified & tracked.*\$40K\+ Repair value managed.*2 items require action/);
+    expect(doc).toMatch(/Value Delivered This Quarter.*3Monthly reviews completed/);
+    expect(doc).not.toContain("Total Items");
   });
 
   it("flags cover counts and AI figures that the reports do not support", async () => {
